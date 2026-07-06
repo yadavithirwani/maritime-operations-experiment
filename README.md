@@ -1,164 +1,63 @@
-# 🚢 Maritime Evader-Interceptor: RL + LLM Experiment
+# A Proactive, Evader and Interceptor, Agent-Based Framework for Anomaly Detection in Maritime Surveillance
 
-Train an RL agent to navigate a ship from A → B while **hiding in real civilian shipping traffic** to evade an intelligent interceptor — then pit it against an **LLM-powered opponent**.
-
-## The Idea
-
-- **Evader** (RL agent): Must reach a goal while staying undetected
-- **Interceptor** (heuristic or LLM): Patrols the ocean, chases when it detects the evader
-- **Real AIS data**: 21 days of actual ship positions create a multi-modal traffic density map — the evader can hide in busy shipping lanes to reduce detection
+*Research repository accompanying the paper outlining a transition from reactive detection to proactive forecasting in the maritime domain.*
 
 ---
 
-## 1. Real-World AIS Data
+## 1. Abstract & Introduction
 
-We processed **21 days of AIS (Automatic Identification System)** ship position data from the US East Coast into a traffic density map used by the RL environment.
+The integrity of the global maritime domain is a foundational pillar of international security. Historically, Maritime Domain Awareness (MDA) has relied on **reactive** anomaly detection—identifying illicit behavior only after it deviates from historical norms (e.g., using clustering or LSTM trajectory reconstruction). This creates a dangerous operational lag.
 
-### Density Map & Distribution
+This framework introduces a **proactive, forecasting paradigm** inspired by Generative Adversarial Networks (GANs). By simulating a dynamic competition between an **Evader Agent** (the generator of deceptive pathways) and an **Interceptor Agent** (the discriminator and pursuer), the system learns to forecast novel evasion tactics before they occur in the real world. 
 
-![Traffic density heatmap and histogram](artifacts/traffic_analysis.png)
+## 2. Methodology & Approach: Multi-Agent Reinforcement Learning
 
-- **Left**: Heatmap of the ocean — bright spots are busy shipping lanes
-- **Right**: Most of the ocean is empty; a few corridors have concentrated traffic
-- The evader can **hide in the bright areas** to shrink the interceptor's detection range
+To achieve true proactive forecasting, we built a **fully dynamic, Multi-Agent Reinforcement Learning (MARL)** simulation. 
 
-### Multi-Modal Features
+- **Dynamic Density Field:** The ocean is populated with moving Civilian Ships. The local density (and thus the Evader's cover) is calculated in real-time based on the Evader's proximity to moving civilian vessels.
+- **Visualizing the Noise:** The Interceptor emits a pulsing radar cone. As the Evader successfully shadows or blends in with a civilian ship, the Interceptor's detection radius visually shrinks due to the simulated sensor noise.
+- **Self-Play Loop:** The Evader and Interceptor are both powered by independent PPO neural networks. We train them using an adversarial self-play loop:
+  1. The Interceptor is frozen, and the Evader trains to discover new dynamic loopholes (e.g., exploiting a specific time-window in a shipping lane).
+  2. The Evader is frozen, and the Interceptor trains to forecast and patrol those exact vulnerabilities.
 
-![Multi-modal AIS features: density, speed, and variance](artifacts/traffic_multimodal_plot.png)
-
-Three channels extracted from raw AIS data:
-| Channel | What it captures |
-|---|---|
-| **Density** | Ship count per grid cell — where ships congregate |
-| **Avg Speed** | Mean speed-over-ground — distinguishes anchored vs. transiting ships |
-| **Speed Variance** | Mixed traffic indicator — high variance = many ship types |
+This forces the Evader to learn **temporal anticipation** alongside spatial evasion—tracking the vectors of civilian ships and planning rendezvous to maximize cover exactly when the Interceptor passes by.
 
 ---
 
-## 2. Baseline: Random Agent
+## 3. Empirical Results
 
-Before training, we establish a baseline — what happens when the evader takes random actions?
+The MARL simulation generates highly adaptive and emergent behavior from both agents. 
 
-![Random agent trajectory and cumulative reward](artifacts/random_agent.png)
+![Dynamic Evasion Results](explosive_results.gif)
 
-- **Left**: The random agent (cyan) wanders near the start; the interceptor (red) patrols freely
-- **Right**: Cumulative reward steadily drops to **-50** as the agent accumulates penalties without making progress toward the goal
-- **Result**: The random agent **never reaches the goal** and gets caught every time
+**Key Observations from the MARL Simulation:**
+1. **Dynamic Shadowing:** The Evader actively alters its thrust and steering to place moving civilian ships directly between itself and the Interceptor's patrol path.
+2. **Sensor Cone Distortion:** The visual simulation confirms the mathematics of our sensor model—when the Evader successfully merges with heavy civilian traffic, the Interceptor's sensor radius drops significantly, simulating radar clutter.
+3. **Emergent Deception:** The Evader no longer just takes a wide berth; it actively synchronizes its speed with the civilian flow to maximize its stealth window.
+4. **Adversarial Forecasting:** As training progresses, the Interceptor learns to patrol areas with high civilian traffic density, anticipating that the Evader will attempt to use those corridors for cover.
 
----
-
-## 3. Training Progress (500k Steps)
-
-The agent trained for **500,000 timesteps** (~2,000 episodes) using PPO (Proximal Policy Optimization).
-
-![Training dashboard: rewards, losses, and trajectory evolution](artifacts/training_curves.png)
-
-### Top Row — Learning Metrics
-| Panel | What it shows | Key observation |
-|---|---|---|
-| **Episode Reward** | Total reward per episode over time | Climbed from -50 → ~-5, showing clear learning |
-| **Episode Length** | Steps per episode | Rose to 300+ (surviving), then fell (reaching goal faster) |
-| **Reward Distribution** | Histogram of all episode rewards | Mean: -17.5, with a cluster near 0 (successful episodes) |
-
-### Bottom Row — PPO Internals
-| Panel | What it shows | Key observation |
-|---|---|---|
-| **Policy Gradient Loss** | How much the policy is updating | Stabilized around -0.002, healthy fluctuation |
-| **Value Loss** | Prediction accuracy of future rewards | Increased as agent explored higher-variance outcomes |
-| **Entropy Loss** | Randomness in decisions | Rose from -2.8 → -1.5 (more exploratory, good for complex envs) |
-
----
-
-## 4. Evaluation: RL vs Heuristic Interceptor
-
-After training, we evaluate the agent over 10 episodes against the heuristic interceptor.
-
-![Evaluation: all episodes, best episode, and outcome pie chart](artifacts/evaluation_result.png)
-
-| Panel | What it shows |
-|---|---|
-| **All Episodes** | Cyan = evader paths, Red = interceptor — agent consistently arcs toward the goal |
-| **Best Episode** (reward: +3.6) | Clean arc through the shipping lane, reaching the goal while the interceptor is behind |
-| **Outcomes** | **80% evaded**, 10% caught, 10% timeout |
-
-### Results
-
-| Outcome | Count |
-|---------|-------|
-| ✅ Evaded | **8/10 (80%)** |
-| ❌ Caught | 1/10 (10%) |
-| ⏱️ Timeout | 1/10 (10%) |
-
-The agent learned to **arc through the shipping lane** (top-center of the map) before cutting toward the goal, using civilian traffic as cover — exactly the emergent behavior we hoped for.
-
----
-
-## 5. Unified 3-Way Comparison: Random vs RL+Heuristic vs RL+LLM
-
-The final evaluation compares three configurations side by side.
-
-![Full evaluation: Random vs RL+Heuristic vs RL+LLM](artifacts/full_evaluation.png)
-
-### Top Row — Trajectory Maps
-| Panel | What you see |
-|---|---|
-| **Random vs Heuristic** | Orange squiggles near start — random agent goes nowhere |
-| **RL vs Heuristic** | Cyan lines arcing toward the goal — RL learned purposeful navigation |
-| **RL vs LLM (Phi-3)** | Magenta = LLM interceptor takes erratic, reasoned paths |
-
-### Bottom Row — Metrics
-
-| Metric | Random + Heuristic | RL + Heuristic | RL + LLM (Phi-3) |
-|---|---|---|---|
-| Evasion Rate | 0/5 (0%) | 3/5 (60%) | **3/3 (100%)** |
-| Avg Reward | -44.0 | -4.0 | **+0.8** |
-| Avg Detection Rate | 3.0% | 8.9% | 10.7% |
-| Outcome | All caught | Mix | All evaded |
-
----
-
-## Key Findings
-
-1. **RL works**: The trained agent achieves an **80% evasion rate** vs the heuristic, compared to **0% for a random agent** — a complete transformation in behavior
-2. **LLM interceptor is paradoxically weaker**: Phi-3 makes only ~20 decisions per episode vs 500 for the heuristic. In real-time adversarial settings, **decision frequency matters more than decision quality**
-3. **Reaction speed > reasoning**: The heuristic interceptor reacts every step; the LLM "thinks" every 25 steps. This is analogous to why HFT algorithms outperform human traders on short timeframes
-4. **Stealth is learned, not hardcoded**: The agent discovered that routing through shipping lanes (longer path) is worth it for the stealth bonus — an emergent strategy, not a scripted one
-
----
-
-## Project Structure
+## 4. Repository Structure
 
 ```
-├── maritime_experiment.ipynb   ← Start here! Full walkthrough with explanations
-├── maritime_env.py             ← The Gymnasium RL environment
-├── data_processor.py           ← Processes raw AIS CSV → density map (multi-day, multi-modal)
-├── traffic_density.npy         ← Pre-computed density map (ready to use)
-├── traffic_multimodal.npy      ← 3-channel map (density + speed + variance)
-├── requirements.txt            ← Python dependencies
-├── artifacts/                  ← All result images shown above
-└── data/                       ← Raw AIS data (can delete after processing)
+├── README.md                   ← You are here
+├── marl_maritime_env.py        ← The Multi-Agent Reinforcement Learning Environment
+├── train_marl.py               ← Orchestrates the Adversarial Self-Play loop
+├── plot_losses.py              ← Generates visualizations of the MARL training losses
+├── evader_model.zip            ← PPO Evader model
+├── interceptor_model.zip       ← PPO Interceptor model
+├── marl_logs/                  ← Tensorboard and CSV logs for training metrics
+└── artifacts/                  ← Visual artifacts and results
 ```
 
-## Quick Start
+## 5. Quick Start
 
 ```bash
+# Install dependencies
 pip install -r requirements.txt
-brew services start ollama        # For the LLM interceptor
-jupyter notebook maritime_experiment.ipynb
+
+# Run the full-fledged MARL self-play training loop
+python train_marl.py
+
+# Plot the training losses
+python plot_losses.py
 ```
-
-## What's in the Notebook
-
-1. **What is RL?** — Explained with analogies and tables
-2. **AIS Traffic Data** — Visualize real shipping lanes with multi-modal features
-3. **Environment Design** — Observation/action/reward breakdown
-4. **Training with PPO** — 500k steps with loss tracking & trajectory evolution
-5. **RL vs LLM Interceptor** — Phi-3 reasons about where to search
-6. **Unified Evaluation** — Random vs RL+Heuristic vs RL+LLM comparison
-
-## Built With
-
-- **Gymnasium** — RL environment API
-- **Stable-Baselines3** — PPO training algorithm
-- **Ollama + Phi-3** — Local LLM as intelligent interceptor
-- **Real AIS Data** — 21 days of US East Coast ship traffic
